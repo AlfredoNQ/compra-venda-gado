@@ -1,3 +1,38 @@
+/* Initial totals are provisional until the first cloud operation completes. */
+(function(){
+  var shell=document.getElementById('appShell');
+  if(!shell)return;
+  var style=document.createElement('style');
+  style.textContent='#appShell[data-startup-sync="loading"] > :not(#startupSyncNotice){display:none!important}#startupSyncNotice{padding:18px;margin:12px 0;border-radius:10px;background:#fff4d6;color:#624600}';
+  document.head.appendChild(style);
+  var notice=document.createElement('div');
+  notice.id='startupSyncNotice';
+  notice.setAttribute('role','status');
+  notice.setAttribute('aria-live','polite');
+  shell.prepend(notice);
+  var confirmed=false;
+  function loading(){
+    if(confirmed||!navigator.onLine)return;
+    shell.dataset.startupSync='loading';
+    shell.setAttribute('aria-busy','true');
+    notice.hidden=false;
+    notice.textContent='Sincronizando dados… Aguarde para consultar os valores atualizados.';
+  }
+  window.finishStartupSync=function(ok){
+    shell.removeAttribute('data-startup-sync');
+    shell.removeAttribute('aria-busy');
+    if(ok){confirmed=true;notice.hidden=true;return;}
+    if(confirmed)return;
+    notice.hidden=false;
+    notice.textContent=navigator.onLine
+      ?'Não foi possível confirmar a sincronização. Exibindo dados salvos neste aparelho; os valores podem estar desatualizados. Use Sincronizar para tentar novamente.'
+      :'Modo offline: exibindo dados salvos neste aparelho. Os valores serão conferidos ao sincronizar.';
+  };
+  loading();
+  if(!navigator.onLine)window.finishStartupSync(false);
+  window.addEventListener('offline',function(){confirmed=false;window.finishStartupSync(false);});
+  window.addEventListener('online',loading);
+})();
 /* Compra e Venda de Gado — v187 fixes */
 (function(){
   function bootAccess(){
@@ -169,6 +204,7 @@
       sync96RetryDelay=1500;
       if(sync96RetryTimer){clearTimeout(sync96RetryTimer);sync96RetryTimer=null;}
       markSynced();
+      window.finishStartupSync(true);
       syncAudit(records,records,dels);
       return true;
     }catch(e){
@@ -181,7 +217,7 @@
         sync96Busy=false;
         return await load96(true);
       }
-      try{markOfflineDirty();}catch(_){}setCloudStatus('Pendente de sincronização','warn');var st=document.getElementById('saveStatus');if(st)st.textContent='Salvo no aparelho • nova tentativa automática';console.error('SYNC96 SAVE',e);if(!sync96RetryTimer&&navigator.onLine){var wait=sync96RetryDelay;sync96RetryDelay=Math.min(sync96RetryDelay*2,30000);sync96RetryTimer=setTimeout(function(){sync96RetryTimer=null;if(hasPending())save96();},wait);}return false;}
+      try{markOfflineDirty();}catch(_){}setCloudStatus('Pendente de sincronização','warn');var st=document.getElementById('saveStatus');if(st)st.textContent='Salvo no aparelho • nova tentativa automática';console.error('SYNC96 SAVE',e);window.finishStartupSync(false);if(!sync96RetryTimer&&navigator.onLine){var wait=sync96RetryDelay;sync96RetryDelay=Math.min(sync96RetryDelay*2,30000);sync96RetryTimer=setTimeout(function(){sync96RetryTimer=null;if(hasPending())save96();},wait);}return false;}
     finally{sync96Busy=false;}
   }
 
@@ -243,8 +279,8 @@
       );
       sync96Busy=false;
       if(needsPush)return await save96();
-      clearConfirmedFlags();markSynced();return true;
-    }catch(e){console.error('SYNC96 LOAD',e);setCloudStatus('Pendente de sincronização','warn');return false;}
+      clearConfirmedFlags();markSynced();window.finishStartupSync(true);return true;
+    }catch(e){console.error('SYNC96 LOAD',e);window.finishStartupSync(false);setCloudStatus('Pendente de sincronização','warn');return false;}
     finally{sync96Busy=false;}
   }
 
