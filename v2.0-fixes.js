@@ -3097,11 +3097,50 @@
   }
   return lots;
  };
+ function setupNumberSearch(box,rows){
+  var panel=document.createElement('div');
+  panel.innerHTML='<label>Buscar por número do animal (todos os lotes)</label><input aria-label="Números dos animais" placeholder="Ex.: 123, 456, 789"><button type="button" class="btn secondary">Buscar números</button><div aria-live="polite"></div>';
+  box.insertBefore(panel,rows);
+  var input=panel.querySelector('input'),button=panel.querySelector('button'),results=panel.lastElementChild;
+  function findRow(id){return Array.from(rows.querySelectorAll('.field')).find(function(row){return row.querySelector('.lote130').value===String(id)})}
+  function addNumber(lot,number){
+   var id=document.getElementById('rid').value,row=findRow(lot.id);
+   if(!availableNumbers(lot.id,id).includes(number))return 'Animal indisponível.';
+   if(!row){
+    row=Array.from(rows.querySelectorAll('.field')).find(function(r){return !r.querySelector('.lote130').value&&!r.querySelector('.qtdLote130').value});
+    if(!row){addRow(rows);row=rows.lastElementChild}
+    var sel=row.querySelector('.lote130');sel.value=lot.id;sel.dispatchEvent(new Event('change',{bubbles:true}));
+   }
+   var nums=row.querySelector('.numerosLote130'),opt=Array.from(nums.options).find(function(o){return o.value===number}),q=row.querySelector('.qtdLote130');
+   if(!opt)return 'Número indisponível no lote.';
+   if(opt.selected)return 'Animal já selecionado.';
+   if(Number(q.value||0)>=available(lot,id))return 'Lote sem saldo para acrescentar.';
+   opt.selected=true;q.value=Number(q.value||0)+1;
+   var total=document.getElementById('rqv');total.value=Array.from(rows.querySelectorAll('.qtdLote130')).reduce(function(a,e){return a+Number(e.value||0)},0);
+   total.dispatchEvent(new Event('input',{bubbles:true}));total.dispatchEvent(new Event('change',{bubbles:true}));
+   return 'Adicionado.';
+  }
+  function search(){
+   results.replaceChildren();
+   var id=document.getElementById('rid').value;
+   Array.from(new Set(input.value.trim().split(/[\s,;]+/).filter(Boolean))).forEach(function(number){
+    var line=document.createElement('div');results.appendChild(line);
+    var matches=stock().filter(function(lot){return available(lot,id)>0&&availableNumbers(lot.id,id).includes(number)});
+    line.textContent=number+': ';
+    if(!matches.length){line.append('Não encontrado ou indisponível.');return}
+    if(matches.length===1){line.append(addNumber(matches[0],number)+' '+(matches[0].loteCodigo||'')+' — '+(matches[0].vendedor||''));return}
+    line.append('Escolha o lote: ');
+    matches.forEach(function(lot){var b=document.createElement('button');b.type='button';b.className='mini';b.textContent=(lot.loteCodigo||'')+' — '+(lot.vendedor||'');b.onclick=function(){line.textContent=number+': '+addNumber(lot,number)};line.appendChild(b)});
+   });
+  }
+  button.onclick=search;input.addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();search()}});
+  document.getElementById('recordForm').addEventListener('reset',function(){input.value='';results.replaceChildren()});
+ }
  function setup(){
   ensureLotCodes();
   ['rSellerIdV121','rBuyerIdV121'].forEach(function(id){var e=document.getElementById(id);if(e&&e.closest('.field'))e.closest('.field').remove()});
   var q=document.getElementById('rqv');if(!q||document.getElementById('lotes130'))return;
-  var box=document.createElement('div');box.id='lotes130';box.className='field span4';box.innerHTML='<label>Lotes de origem da venda</label><div class="hint">Informe a quantidade e marque os números dos animais vendidos em cada lote.</div><div id="loteRows130"></div><button type="button" class="btn secondary" id="addLote130">+ Adicionar lote</button>';q.closest('.field').parentNode.appendChild(box);var rows=document.getElementById('loteRows130');addRow(rows);document.getElementById('addLote130').onclick=function(){addRow(rows)};box.addEventListener('click',function(e){if(e.target.classList.contains('remLote130'))e.target.parentNode.remove()});
+  var box=document.createElement('div');box.id='lotes130';box.className='field span4';box.innerHTML='<label>Lotes de origem da venda</label><div class="hint">Informe a quantidade e marque os números dos animais vendidos em cada lote.</div><div id="loteRows130"></div><button type="button" class="btn secondary" id="addLote130">+ Adicionar lote</button>';q.closest('.field').parentNode.appendChild(box);var rows=document.getElementById('loteRows130');addRow(rows);setupNumberSearch(box,rows);document.getElementById('addLote130').onclick=function(){addRow(rows)};box.addEventListener('click',function(e){if(e.target.classList.contains('remLote130'))e.target.parentNode.remove()});
   var old=document.getElementById('animalLotV121');if(old)old.closest('.field').style.display='none';
   document.getElementById('recordForm').addEventListener('reset',function(){
    rows.replaceChildren();
